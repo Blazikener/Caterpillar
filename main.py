@@ -72,9 +72,9 @@ GEOFENCES = [
 # 2. MACHINE REGISTRY
 # ---------------------------------------------------------------------------
 MACHINES = {
-    "JCB-101": {"site": "site-a", "kind": "polygon-wander"},
+    "CAT-101": {"site": "site-a", "kind": "polygon-wander"},
     "CAT-205": {"site": "site-b", "kind": "circle-orbit"},
-    "EXC-303": {"site": "site-a", "kind": "goes-offline"},
+    "CAT-303": {"site": "site-a", "kind": "goes-offline"},
 }
 
 # Live state, mutated by the simulator loop
