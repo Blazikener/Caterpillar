@@ -1,194 +1,84 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-<meta charset="UTF-8" />
-<title>Machinery Tracking &amp; Geofencing — Live Dashboard</title>
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css" />
-<style>
-  :root{
-    --bg:#0f172a; --panel:#111827; --panel2:#1f2937; --border:#374151;
-    --text:#e5e7eb; --muted:#9ca3af; --green:#22c55e; --red:#ef4444; --gray:#6b7280; --blue:#3b82f6;
-  }
-  *{box-sizing:border-box;}
-  html,body{margin:0;height:100%;font-family:-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text);}
-  #app{display:flex;height:100vh;}
-  #map{flex:1;}
-  #sidebar{width:340px;background:var(--panel);border-left:1px solid var(--border);display:flex;flex-direction:column;overflow:hidden;}
-  .header{padding:16px;border-bottom:1px solid var(--border);}
-  .header h1{font-size:15px;margin:0 0 4px;}
-  .header p{margin:0;font-size:12px;color:var(--muted);}
-  .section-title{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);padding:12px 16px 6px;}
-  #machine-list{padding:0 12px;}
-  .machine-card{background:var(--panel2);border:1px solid var(--border);border-radius:8px;padding:10px 12px;margin-bottom:8px;display:flex;align-items:center;justify-content:space-between;}
-  .machine-name{font-weight:600;font-size:13px;}
-  .machine-site{font-size:11px;color:var(--muted);}
-  .badge{font-size:11px;font-weight:600;padding:3px 8px;border-radius:999px;text-transform:uppercase;}
-  .badge.inside{background:rgba(34,197,94,.15);color:var(--green);}
-  .badge.outside{background:rgba(239,68,68,.15);color:var(--red);}
-  .badge.offline{background:rgba(107,114,128,.2);color:var(--gray);}
-  #alerts{flex:1;overflow-y:auto;padding:0 12px 12px;}
-  .alert-item{border-left:3px solid var(--red);background:rgba(239,68,68,.08);border-radius:6px;padding:8px 10px;margin-bottom:8px;font-size:12px;}
-  .alert-item.resolved{border-left-color:var(--green);background:rgba(34,197,94,.08);}
-  .alert-item .t{color:var(--muted);font-size:11px;margin-top:2px;}
-  .toast{position:fixed;top:16px;right:356px;background:#1f2937;border:1px solid var(--red);color:#fff;padding:10px 14px;border-radius:8px;font-size:13px;box-shadow:0 4px 16px rgba(0,0,0,.4);animation:fadein .2s ease-out, fadeout .4s ease-in 3.6s forwards;z-index:1000;}
-  @keyframes fadein{from{opacity:0;transform:translateY(-8px);}to{opacity:1;transform:translateY(0);}}
-  @keyframes fadeout{to{opacity:0;}}
-  .legend{display:flex;gap:10px;padding:8px 16px;font-size:11px;color:var(--muted);border-top:1px solid var(--border);}
-  .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px;}
-</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CAT Fleet Command Center</title>
+  <style>
+    :root { --bg:#0b1220; --surface:#121d30; --surface2:#17243a; --line:#2b3a52; --text:#e8eef8; --muted:#9aabc2; --gold:#f4b41a; --red:#f87171; --green:#51d59a; --blue:#6fa8ff; }
+    * { box-sizing:border-box; } body { margin:0; color:var(--text); background:var(--bg); font:14px/1.45 Inter,Segoe UI,Arial,sans-serif; }
+    header { padding:28px max(24px,calc((100% - 1240px)/2)); border-bottom:1px solid var(--line); display:flex; justify-content:space-between; align-items:center; gap:16px; }
+    h1,h2,p { margin:0; } h1 { font-size:24px; letter-spacing:-.5px; } h2 { font-size:15px; } .eyebrow { color:var(--gold); font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:1.4px; margin-bottom:4px; }
+    .status { color:var(--green); border:1px solid #277354; border-radius:999px; padding:6px 10px; font-size:12px; white-space:nowrap; }
+    main { max-width:1240px; margin:auto; padding:26px 24px 48px; } .summary { color:var(--muted); margin-top:6px; }
+    .kpis { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin:24px 0; } .card { background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:18px; }
+    .kpi-label { color:var(--muted); font-size:12px; } .kpi-value { font-size:28px; font-weight:700; margin-top:4px; } .kpi-note { color:var(--muted); font-size:12px; margin-top:4px; }
+    .kpi-risk .kpi-value { color:var(--red); } .kpi-demand .kpi-value { color:var(--blue); }
+    .grid { display:grid; grid-template-columns:1.45fr .85fr; gap:14px; } .section-head { display:flex; justify-content:space-between; align-items:baseline; margin-bottom:14px; } .meta { color:var(--muted); font-size:12px; }
+    table { width:100%; border-collapse:collapse; } th { text-align:left; color:var(--muted); font-size:11px; text-transform:uppercase; letter-spacing:.8px; padding:0 0 10px; } td { border-top:1px solid var(--line); padding:12px 4px; }
+    .delta { font-weight:700; } .positive { color:var(--gold); } .negative { color:var(--green); } .neutral { color:var(--muted); }
+    .bar { height:8px; min-width:78px; background:#23324a; border-radius:99px; overflow:hidden; } .bar > span { display:block; height:100%; background:var(--blue); border-radius:99px; }
+    .anomaly { display:flex; gap:12px; padding:12px 0; border-top:1px solid var(--line); } .severity { width:8px; border-radius:8px; background:var(--red); flex:0 0 8px; }
+    .asset { font-weight:700; } .anomaly small { color:var(--muted); display:block; margin-top:2px; } .empty { color:var(--muted); padding:18px 0; }
+    .recommendation { margin-top:18px; border-left:3px solid var(--gold); padding:10px 12px; background:#1a1b1b; border-radius:0 8px 8px 0; color:#dce4ef; }
+    .recommendation strong { color:var(--gold); } .error { color:var(--red); padding:20px; } footer { max-width:1240px; margin:auto; padding:0 24px 32px; color:var(--muted); font-size:12px; }
+    @media (max-width:800px) { header { padding:20px 16px; } main { padding:20px 16px 36px; } .kpis { grid-template-columns:repeat(2,1fr); } .grid { grid-template-columns:1fr; } table { font-size:12px; } .hide-mobile { display:none; } }
+  </style>
 </head>
 <body>
-<div id="app">
-  <div id="map"></div>
-  <div id="sidebar">
-    <div class="header">
-      <h1>🚜 Machinery Geofencing</h1>
-      <p>Live tracking · simulated GPS feed</p>
-    </div>
-    <div class="section-title">Machines</div>
-    <div id="machine-list"></div>
-    <div class="section-title">Alerts</div>
-    <div id="alerts"></div>
-    <div class="legend">
-      <span><span class="dot" style="background:var(--green)"></span>Inside</span>
-      <span><span class="dot" style="background:var(--red)"></span>Outside</span>
-      <span><span class="dot" style="background:var(--gray)"></span>Offline</span>
-    </div>
-  </div>
-</div>
-
-<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
-<script>
-const STATUS_COLOR = { inside: "#22c55e", outside: "#ef4444", offline: "#6b7280" };
-
-const map = L.map('map', { zoomControl: true }).setView([13.078, 80.272], 14);
-L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-  attribution: '&copy; OpenStreetMap contributors',
-  maxZoom: 19,
-}).addTo(map);
-
-const markers = {};   // machine_id -> L.CircleMarker
-const machineMeta = {}; // machine_id -> {site, status}
-
-function ensureMarker(machineId, lat, lng, status) {
-  if (!markers[machineId]) {
-    const m = L.circleMarker([lat, lng], {
-      radius: 9,
-      color: '#fff',
-      weight: 2,
-      fillColor: STATUS_COLOR[status] || STATUS_COLOR.offline,
-      fillOpacity: 0.9,
-    }).addTo(map);
-    m.bindTooltip(machineId, { permanent: false });
-    markers[machineId] = m;
-  }
-  return markers[machineId];
-}
-
-function updateMachineCard(machineId, site, status) {
-  machineMeta[machineId] = { site, status };
-  renderMachineList();
-}
-
-function renderMachineList() {
-  const list = document.getElementById('machine-list');
-  list.innerHTML = '';
-  Object.keys(machineMeta).sort().forEach(id => {
-    const { site, status } = machineMeta[id];
-    const card = document.createElement('div');
-    card.className = 'machine-card';
-    card.innerHTML = `
-      <div>
-        <div class="machine-name">${id}</div>
-        <div class="machine-site">${site}</div>
-      </div>
-      <div class="badge ${status}">${status}</div>
-    `;
-    list.appendChild(card);
-  });
-}
-
-function addAlertToPanel(alert, resolved) {
-  const panel = document.getElementById('alerts');
-  const item = document.createElement('div');
-  item.className = 'alert-item' + (resolved ? ' resolved' : '');
-  const time = new Date(alert.timestamp).toLocaleTimeString();
-  item.innerHTML = `<div><strong>${alert.machine_id}</strong> — ${alert.message}</div><div class="t">${alert.site} · ${time}</div>`;
-  panel.prepend(item);
-}
-
-function showToast(alert) {
-  const toast = document.createElement('div');
-  toast.className = 'toast';
-  toast.textContent = `⚠️ ${alert.machine_id}: ${alert.message}`;
-  document.body.appendChild(toast);
-  setTimeout(() => toast.remove(), 4000);
-}
-
-// ---- Draw geofences ----
-async function loadGeofences() {
-  const res = await fetch('/api/geofences');
-  const fences = await res.json();
-  fences.forEach(f => {
-    if (f.type === 'polygon') {
-      L.polygon(f.points, { color: '#3b82f6', weight: 2, fillOpacity: 0.05 })
-        .addTo(map).bindTooltip(f.name);
-    } else if (f.type === 'circle') {
-      L.circle(f.center, { radius: f.radius_m, color: '#3b82f6', weight: 2, fillOpacity: 0.05 })
-        .addTo(map).bindTooltip(f.name);
+  <header>
+    <div><div class="eyebrow">Caterpillar Hackathon · Equipment Intelligence</div><h1>Fleet Command Center</h1></div>
+    <div class="status">● Live synthetic data</div>
+  </header>
+  <main>
+    <p class="summary" id="summary">Loading operational intelligence…</p>
+    <section class="kpis">
+      <div class="card kpi-demand"><div class="kpi-label">Active rentals today</div><div class="kpi-value" id="activeTotal">—</div><div class="kpi-note">Across all monitored sites</div></div>
+      <div class="card kpi-demand"><div class="kpi-label">Forecast rentals tomorrow</div><div class="kpi-value" id="forecastTotal">—</div><div class="kpi-note">Site/type-aware prediction</div></div>
+      <div class="card"><div class="kpi-label">Sites monitored</div><div class="kpi-value" id="siteTotal">—</div><div class="kpi-note">Demand model evaluated per site</div></div>
+      <div class="card kpi-risk"><div class="kpi-label">Flagged assets</div><div class="kpi-value" id="riskTotal">—</div><div class="kpi-note">Isolation Forest risk queue</div></div>
+    </section>
+    <section class="grid">
+      <article class="card">
+        <div class="section-head"><h2>Site demand outlook</h2><span class="meta" id="forecastDate"></span></div>
+        <table><thead><tr><th>Site</th><th>Today</th><th>Tomorrow</th><th>Change</th><th class="hide-mobile">Demand level</th></tr></thead><tbody id="siteRows"></tbody></table>
+      </article>
+      <article class="card">
+        <div class="section-head"><h2>Priority anomaly queue</h2><span class="meta">Most severe first</span></div>
+        <div id="anomalyRows"></div>
+      </article>
+    </section>
+    <section class="card" style="margin-top:14px"><h2>Recommended actions</h2><div id="recommendations"></div></section>
+  </main>
+  <footer>Forecast strategy is chosen per site: Random Forest only where it outperforms the lag-1 baseline.</footer>
+  <script>
+    const byId = id => document.getElementById(id);
+    const esc = value => String(value ?? 'Unassigned').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+    const total = (items, key) => items.reduce((sum, item) => sum + item[key], 0);
+    async function loadDashboard() {
+      const [summaryResponse, anomalyResponse] = await Promise.all([
+        fetch('/api/v1/operations-summary'), fetch('/api/v1/anomalies')
+      ]);
+      if (!summaryResponse.ok || !anomalyResponse.ok) throw new Error('Could not load intelligence data.');
+      const summary = await summaryResponse.json();
+      const anomalies = await anomalyResponse.json();
+      const active = total(summary.sites, 'active_rentals_today');
+      const forecast = total(summary.sites, 'forecast_active_rentals');
+      byId('summary').textContent = `Data through ${summary.data_through}. Forecasting demand for ${summary.forecast_for}.`;
+      byId('activeTotal').textContent = active; byId('forecastTotal').textContent = forecast;
+      byId('siteTotal').textContent = summary.sites.length; byId('riskTotal').textContent = summary.total_flagged_assets;
+      byId('forecastDate').textContent = `Forecast: ${summary.forecast_for}`;
+      const maxDemand = Math.max(...summary.sites.map(s => Math.max(s.active_rentals_today, s.forecast_active_rentals)), 1);
+      byId('siteRows').innerHTML = summary.sites.map(site => {
+        const deltaClass = site.change > 0 ? 'positive' : site.change < 0 ? 'negative' : 'neutral';
+        const delta = site.change > 0 ? `+${site.change}` : site.change;
+        const width = Math.round(site.forecast_active_rentals / maxDemand * 100);
+        return `<tr><td><strong>${esc(site.site_id)}</strong><br><span class="meta">${site.model_backed_equipment_types}/8 ML-backed types</span></td><td>${site.active_rentals_today}</td><td>${site.forecast_active_rentals}</td><td class="delta ${deltaClass}">${delta}</td><td class="hide-mobile"><div class="bar"><span style="width:${width}%"></span></div></td></tr>`;
+      }).join('');
+      byId('anomalyRows').innerHTML = anomalies.flagged_assets.slice(0, 6).map(asset => `<div class="anomaly"><div class="severity"></div><div><div class="asset">${esc(asset.equipment_id)} · ${esc(asset.anomaly_type)}</div><small>${esc(asset.type)} · ${esc(asset.site_id)} · Utilization ${(asset.utilization_ratio * 100).toFixed(0)}%</small></div></div>`).join('') || '<p class="empty">No anomalies detected.</p>';
+      byId('recommendations').innerHTML = summary.sites.map(site => `<div class="recommendation"><strong>${esc(site.site_id)}:</strong> ${esc(site.recommendation)}</div>`).join('');
     }
-  });
-}
-
-// ---- Initial machine snapshot ----
-async function loadMachines() {
-  const res = await fetch('/api/machines');
-  const machines = await res.json();
-  machines.forEach(m => {
-    if (m.lat != null) {
-      ensureMarker(m.machine_id, m.lat, m.lng, m.status);
-    }
-    updateMachineCard(m.machine_id, m.site, m.status);
-  });
-}
-
-async function loadAlerts() {
-  const res = await fetch('/api/alerts');
-  const alerts = await res.json();
-  alerts.slice().reverse().forEach(a => addAlertToPanel(a, /back inside|returned/i.test(a.message)));
-}
-
-// ---- Live WebSocket feed ----
-function connectWS() {
-  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-  const ws = new WebSocket(`${proto}://${location.host}/ws`);
-
-  ws.onmessage = (event) => {
-    const data = JSON.parse(event.data);
-    if (data.type === 'location_update') {
-      const color = STATUS_COLOR[data.status] || STATUS_COLOR.offline;
-      if (data.lat != null) {
-        const marker = ensureMarker(data.machine_id, data.lat, data.lng, data.status);
-        marker.setLatLng([data.lat, data.lng]);
-        marker.setStyle({ fillColor: color });
-      }
-      updateMachineCard(data.machine_id, data.site, data.status);
-    } else if (data.type === 'alert') {
-      const resolved = /back inside|returned/i.test(data.message);
-      addAlertToPanel(data, resolved);
-      if (!resolved) showToast(data);
-    }
-  };
-
-  ws.onclose = () => setTimeout(connectWS, 2000); // auto-reconnect
-}
-
-(async function init() {
-  await loadGeofences();
-  await loadMachines();
-  await loadAlerts();
-  connectWS();
-})();
-</script>
+    loadDashboard().catch(error => { document.querySelector('main').innerHTML = `<p class="error">${esc(error.message)}</p>`; });
+  </script>
 </body>
 </html>
