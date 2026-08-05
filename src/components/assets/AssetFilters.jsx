@@ -1,3 +1,7 @@
+import React from "react";
+import SearchBar from "../ui/SearchBar.jsx";
+import FilterDropdown from "../ui/FilterDropdown.jsx";
+
 export default function AssetFilters({
   search,
   onSearchChange,
@@ -10,78 +14,63 @@ export default function AssetFilters({
   typeOptions,
   siteOptions,
 }) {
+  const statusOptionsList = [
+    { value: "all", label: "All Statuses" },
+    { value: "active", label: "Active" },
+    { value: "idle", label: "Idle" },
+    { value: "overdue", label: "Overdue" },
+    { value: "maintenance", label: "Maintenance" },
+  ];
+
+  const typeOptionsList = [
+    { value: "all", label: "All Types" },
+    ...typeOptions.map((t) => ({ value: t, label: t })),
+  ];
+
+  const siteOptionsList = [
+    { value: "all", label: "All Sites" },
+    ...siteOptions.map((s) => ({ value: s, label: s })),
+  ];
+
   return (
-    <div className="panel p-4 md:p-5">
-      <div className="grid gap-3 lg:grid-cols-[minmax(0,1.6fr)_repeat(3,minmax(0,1fr))]">
-        <label className="flex flex-col gap-1.5">
-          <span className="font-heading text-xs uppercase tracking-[0.18em] text-text-dim">
-            Search
-          </span>
-          <input
-            type="search"
+    <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-xs">
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1.6fr)_repeat(3,minmax(0,1fr))] items-end">
+        {/* Search Input using SearchBar Primitive */}
+        <div>
+          <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">
+            Search Equipment
+          </label>
+          <SearchBar
             value={search}
-            onChange={(event) => onSearchChange(event.target.value)}
-            placeholder="Equipment ID, operator, site, condition"
-            className="h-10 rounded border border-border bg-panel px-3 font-mono text-sm text-text-primary outline-none transition-smooth placeholder:text-text-dim focus:border-accent"
-            style={{ backgroundColor: "var(--panel)", color: "var(--text)" }}
+            onChange={onSearchChange}
+            onClear={() => onSearchChange("")}
+            placeholder="Equipment ID, operator, site, condition..."
           />
-        </label>
+        </div>
 
-        <label className="flex flex-col gap-1.5">
-          <span className="font-heading text-xs uppercase tracking-[0.18em] text-text-dim">
-            Status
-          </span>
-          <select
-            value={statusFilter}
-            onChange={(event) => onStatusChange(event.target.value)}
-            className="h-10 rounded border border-border bg-panel px-3 font-mono text-sm text-text-primary outline-none transition-smooth focus:border-accent"
-            style={{ backgroundColor: "var(--panel)", color: "var(--text)" }}
-          >
-            <option value="all">All statuses</option>
-            <option className="bg-panel text-text-primary" value="active">Active</option>
-            <option className="bg-panel text-text-primary" value="idle">Idle</option>
-            <option className="bg-panel text-text-primary" value="overdue">Overdue</option>
-            <option className="bg-panel text-text-primary" value="maintenance">Maintenance</option>
-          </select>
-        </label>
+        {/* Status Filter Dropdown Primitive */}
+        <FilterDropdown
+          label="Status"
+          value={statusFilter}
+          onChange={onStatusChange}
+          options={statusOptionsList}
+        />
 
-        <label className="flex flex-col gap-1.5">
-          <span className="font-heading text-xs uppercase tracking-[0.18em] text-text-dim">
-            Type
-          </span>
-          <select
-            value={typeFilter}
-            onChange={(event) => onTypeChange(event.target.value)}
-            className="h-10 rounded border border-border bg-panel px-3 font-mono text-sm text-text-primary outline-none transition-smooth focus:border-accent"
-            style={{ backgroundColor: "var(--panel)", color: "var(--text)" }}
-          >
-            <option value="all">All types</option>
-            {typeOptions.map((type) => (
-              <option key={type} className="bg-panel text-text-primary" value={type}>
-                {type}
-              </option>
-            ))}
-          </select>
-        </label>
+        {/* Type Filter Dropdown Primitive */}
+        <FilterDropdown
+          label="Equipment Type"
+          value={typeFilter}
+          onChange={onTypeChange}
+          options={typeOptionsList}
+        />
 
-        <label className="flex flex-col gap-1.5">
-          <span className="font-heading text-xs uppercase tracking-[0.18em] text-text-dim">
-            Site
-          </span>
-          <select
-            value={siteFilter}
-            onChange={(event) => onSiteChange(event.target.value)}
-            className="h-10 rounded border border-border bg-panel px-3 font-mono text-sm text-text-primary outline-none transition-smooth focus:border-accent"
-            style={{ backgroundColor: "var(--panel)", color: "var(--text)" }}
-          >
-            <option value="all">All sites</option>
-            {siteOptions.map((site) => (
-              <option key={site} className="bg-panel text-text-primary" value={site}>
-                {site}
-              </option>
-            ))}
-          </select>
-        </label>
+        {/* Site Filter Dropdown Primitive */}
+        <FilterDropdown
+          label="Deployment Site"
+          value={siteFilter}
+          onChange={onSiteChange}
+          options={siteOptionsList}
+        />
       </div>
     </div>
   );

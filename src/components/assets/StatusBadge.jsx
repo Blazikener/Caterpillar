@@ -1,36 +1,25 @@
-const STATUS_CONFIG = {
-  active: {
-    label: "Active",
-    color: "var(--status-active)",
-  },
-  idle: {
-    label: "Idle",
-    color: "var(--status-idle)",
-  },
-  overdue: {
-    label: "Overdue",
-    color: "var(--status-overdue)",
-  },
-  maintenance: {
-    label: "Maintenance",
-    color: "var(--status-maintenance)",
-  },
+import React from "react";
+import MetricBadge from "../ui/MetricBadge.jsx";
+
+const STATUS_VARIANT_MAP = {
+  active: { variant: "success", label: "Active" },
+  idle: { variant: "warning", label: "Idle" },
+  overdue: { variant: "danger", label: "Overdue" },
+  maintenance: { variant: "neutral", label: "Maintenance" },
 };
 
 export default function StatusBadge({ status, children, className = "" }) {
-  const config = STATUS_CONFIG[status] ?? STATUS_CONFIG.maintenance;
+  const config = STATUS_VARIANT_MAP[status] ?? STATUS_VARIANT_MAP.maintenance;
   const content = children ?? config.label;
 
   return (
-    <span
-      className={`inline-flex items-center rounded border px-2.5 py-1 font-heading text-[11px] uppercase tracking-[0.18em] ${className}`}
-      style={{
-        color: config.color,
-        borderColor: `color-mix(in srgb, ${config.color} 34%, transparent)`,
-        backgroundColor: `color-mix(in srgb, ${config.color} 12%, transparent)`,
-      }}
+    <MetricBadge
+      variant={config.variant}
+      size="sm"
+      hasDot={true}
+      className={className}
     >
       {content}
-    </span>
+    </MetricBadge>
   );
 }

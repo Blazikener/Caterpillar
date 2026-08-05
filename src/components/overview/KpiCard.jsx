@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import StatCard from "../ui/StatCard.jsx";
 
 function useAnimatedNumber(target, duration = 800) {
   const [display, setDisplay] = useState(0);
@@ -40,62 +41,40 @@ export default function KpiCard({
       : Math.round(animated)
     : value;
 
-  const cardShadowColor =
+  const formattedValue = `${displayValue}${suffix}`;
+
+  const dotColor =
     accent === "active"
-      ? "var(--status-active)"
+      ? "#10B981"
       : accent === "idle"
-        ? "var(--status-idle)"
-        : accent === "overdue"
-          ? "var(--status-overdue)"
-          : "var(--accent)";
+      ? "#F59E0B"
+      : accent === "overdue"
+      ? "#EF4444"
+      : "#F59E0B";
+
+  const statusLabel =
+    accent === "active"
+      ? "Operational"
+      : accent === "idle"
+      ? "Idle Rebalance"
+      : accent === "overdue"
+      ? "Attention Needed"
+      : "Live Readout";
 
   return (
-    <div
-      className="panel kpi-card-surface relative overflow-hidden p-5 hover:border-accent/40"
-      style={{ animationDelay: `${delay}ms`, ["--card-shadow-color"]: cardShadowColor }}
-    >
-      <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-accent/30 to-transparent" />
-
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0 flex-1">
-          <p className="font-heading text-xs uppercase tracking-[0.15em] text-text-dim">
-            {label}
-          </p>
-          <p
-            className="data-readout mt-2 text-3xl font-semibold text-text-primary animate-count-up"
-            style={{ animationDelay: `${delay + 100}ms` }}
-          >
-            {displayValue}
-            {suffix && (
-              <span className="ml-1 text-lg text-text-dim">{suffix}</span>
-            )}
-          </p>
-        </div>
-        {icon && (
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded border border-border bg-bg/60 text-accent transition-smooth group-hover:text-accent">
-            {icon}
-          </div>
-        )}
-      </div>
-
-      <div className="mt-3 flex items-center gap-2">
-        <span
-          className="h-1.5 w-1.5 rounded-full animate-pulse-dot"
-          style={{
-            backgroundColor:
-              accent === "active"
-                ? "var(--status-active)"
-                : accent === "idle"
-                  ? "var(--status-idle)"
-                  : accent === "overdue"
-                    ? "var(--status-overdue)"
-                    : "var(--accent)",
-          }}
-        />
-        <span className="font-mono text-[10px] uppercase tracking-widest text-text-dim">
-          Live readout
+    <StatCard
+      label={label}
+      value={formattedValue}
+      icon={icon}
+      subtext={
+        <span className="flex items-center gap-1.5 font-medium text-slate-500">
+          <span
+            className="h-2 w-2 rounded-full"
+            style={{ backgroundColor: dotColor }}
+          />
+          <span>{statusLabel}</span>
         </span>
-      </div>
-    </div>
+      }
+    />
   );
 }

@@ -7,6 +7,7 @@ import AssetFilters from "../components/assets/AssetFilters.jsx";
 import AssetTable from "../components/assets/AssetTable.jsx";
 import AssetDetailPanel from "../components/assets/AssetDetailPanel.jsx";
 import CheckInOutModal from "../components/assets/CheckInOutModal.jsx";
+import PageHeader from "../components/ui/PageHeader.jsx";
 
 const DAY_MS = 1000 * 60 * 60 * 24;
 
@@ -157,34 +158,25 @@ export default function AssetsPage() {
   }, [assets, search, statusFilter, typeFilter, siteFilter]);
 
   return (
-    <div className="min-h-screen bg-bg">
-      <header className="border-b border-border bg-panel/50 px-6 py-5 backdrop-blur-sm">
-        <div className="mx-auto flex max-w-7xl items-end justify-between gap-4">
-          <div>
-            <p className="font-heading text-xs uppercase tracking-[0.2em] text-accent">
-              CAT Rental Tracker
-            </p>
-            <h1 className="font-heading text-3xl font-bold uppercase tracking-wide text-text-primary">
-              Asset Table
-            </h1>
-            <p className="mt-1 text-sm text-text-dim">
-              Operations console for individual equipment records.
-            </p>
+    <div className="min-h-screen bg-[#F8F9FB] text-slate-900 pb-16">
+      <PageHeader
+        tag="Equipment Directory"
+        title="Asset Table"
+        description="Operations console for individual equipment records and status tracking."
+        actions={
+          <div className="rounded-xl border border-slate-200 bg-white px-3.5 py-1.5 text-right shadow-2xs">
+            <span className="block text-[10px] uppercase tracking-wider font-semibold text-slate-400">
+              Showing Assets
+            </span>
+            <span className="font-mono text-xs font-bold text-slate-900">
+              {filteredAssets.length} / {assets.length} Assets
+            </span>
           </div>
+        }
+      />
 
-          <div className="hidden text-right sm:block">
-            <p className="font-heading text-xs uppercase tracking-[0.2em] text-text-dim">
-              Showing
-            </p>
-            <p className="data-readout mt-1 text-sm text-text-primary">
-              {filteredAssets.length} / {assets.length}
-            </p>
-          </div>
-        </div>
-      </header>
-
-      <main className="mx-auto max-w-7xl px-6 py-8">
-        <div className="space-y-5">
+      <main className="mx-auto max-w-7xl px-4 sm:px-6 py-8">
+        <div className="space-y-6">
           <AssetFilters
             search={search}
             onSearchChange={setSearch}

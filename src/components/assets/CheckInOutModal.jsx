@@ -1,49 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { getStatus } from "../../data/mockData.js";
-
-function CloseIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-      <line x1="18" y1="6" x2="6" y2="18" />
-      <line x1="6" y1="6" x2="18" y2="18" />
-    </svg>
-  );
-}
-
-function TabButton({ active, children, onClick }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`flex-1 rounded border px-3 py-2 font-heading text-xs uppercase tracking-[0.18em] transition-colors ${
-        active
-          ? "border-accent bg-accent/10 text-accent"
-          : "border-border text-text-dim hover:border-accent/40 hover:text-text-primary"
-      }`}
-    >
-      {children}
-    </button>
-  );
-}
-
-function FieldLabel({ children }) {
-  return (
-    <label className="font-body text-[11px] uppercase tracking-[0.18em] text-text-dim">
-      {children}
-    </label>
-  );
-}
+import Drawer from "../ui/Drawer.jsx";
+import Button from "../ui/Button.jsx";
 
 function toDateInputValue(date) {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, "0");
   const day = String(date.getDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
-}
-
-function parseDateInputValue(value) {
-  const [year, month, day] = value.split("-").map(Number);
-  return new Date(year, month - 1, day);
 }
 
 export default function CheckInOutModal({
@@ -57,16 +21,16 @@ export default function CheckInOutModal({
   const today = useMemo(() => new Date(), []);
   const [entryMethod, setEntryMethod] = useState("scan");
   const [scanning, setScanning] = useState(false);
-  const [equipmentId, setEquipmentId] = useState(asset.equipmentId);
-  const [siteId, setSiteId] = useState(asset.siteId);
-  const [operatorId, setOperatorId] = useState(asset.lastOperatorId ?? "");
-  const [rentalDays, setRentalDays] = useState(String(asset.rentalDays));
-  const [condition, setCondition] = useState(asset.condition);
+  const [equipmentId, setEquipmentId] = useState(asset?.equipmentId || "");
+  const [siteId, setSiteId] = useState(asset?.siteId || "");
+  const [operatorId, setOperatorId] = useState(asset?.lastOperatorId ?? "");
+  const [rentalDays, setRentalDays] = useState(String(asset?.rentalDays || 1));
+  const [condition, setCondition] = useState(asset?.condition || "Good");
   const [returnDate, setReturnDate] = useState(toDateInputValue(today));
   const scanTimeoutRef = useRef(null);
 
   useEffect(() => {
-    if (!isOpen) return undefined;
+    if (!isOpen || !asset) return undefined;
 
     setEntryMethod("scan");
     setScanning(false);
@@ -79,19 +43,6 @@ export default function CheckInOutModal({
 
     return undefined;
   }, [asset, isOpen]);
-
-  useEffect(() => {
-    function handleKeyDown(event) {
-      if (event.key === "Escape") {
-        onClose();
-      }
-    }
-
-    if (!isOpen) return undefined;
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, onClose]);
 
   useEffect(() => {
     return () => {
@@ -109,13 +60,13 @@ export default function CheckInOutModal({
 
     setScanning(true);
     scanTimeoutRef.current = window.setTimeout(() => {
-      setEquipmentId(asset.equipmentId);
+      if (asset) setEquipmentId(asset.equipmentId);
       setScanning(false);
       scanTimeoutRef.current = null;
     }, 1000);
   }
 
-  function handleSubmit(event) {
+  function handleSubmitForm(event) {
     event.preventDefault();
     onSubmit({
       actionType,
@@ -128,164 +79,163 @@ export default function CheckInOutModal({
     });
   }
 
-  const title = actionType === "check-in" ? "Check In" : "Check Out";
+  if (!asset) return null;
+
+  const title = actionType === "check-in" ? "Check In Asset" : "Check Out Asset";
 
   return (
-    <div
-      className={`fixed inset-0 z-40 transition-opacity duration-300 ${
-        isOpen ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0"
-      }`}
-      aria-hidden={!isOpen}
+    <Drawer
+      isOpen={isOpen}
+      onClose={onClose}
+      width="w-full max-w-lg"
+      title={title}
+      subtitle={`Equipment ID: ${asset.equipmentId} • Status: ${getStatus(asset)}`}
+      footer={
+        <Button
+          type="submit"
+          variant="primary"
+          size="lg"
+          className="w-full font-bold"
+          onClick={handleSubmitForm}
+        >
+          Confirm {title}
+        </Button>
+      }
     >
-      <button
-        type="button"
-        aria-label="Close check in or out modal"
-        onClick={onClose}
-        className="absolute inset-0 h-full w-full cursor-default bg-bg/70 backdrop-blur-[2px]"
-      />
-
-      <aside
-        role="dialog"
-        aria-modal="true"
-        aria-label={`${title} asset ${asset.equipmentId}`}
-        className={`absolute right-0 top-0 flex h-full w-full max-w-xl transform flex-col border-l border-border bg-panel shadow-2xl transition-transform duration-300 ease-out ${
-          isOpen ? "translate-x-0" : "translate-x-full"
-        }`}
-      >
-        <header className="flex items-start justify-between gap-4 border-b border-border px-6 py-5">
-          <div className="min-w-0">
-            <p className="font-heading text-xs uppercase tracking-[0.2em] text-accent">
-              Asset Action
-            </p>
-            <h2 className="mt-2 truncate font-heading text-2xl font-bold uppercase tracking-wide text-text-primary">
-              {title} {asset.equipmentId}
-            </h2>
-            <p className="mt-2 text-sm text-text-dim">
-              {getStatus(asset)} asset - use scan or manual entry.
-            </p>
-          </div>
-
+      <form onSubmit={handleSubmitForm} className="space-y-6">
+        {/* Entry Method Selector Tabs */}
+        <div className="flex rounded-xl bg-slate-100 p-1 border border-slate-200/80">
           <button
             type="button"
-            onClick={onClose}
-            aria-label="Close modal"
-            className="flex h-9 w-9 items-center justify-center rounded border border-border bg-bg/60 text-text-dim transition-colors hover:border-accent hover:text-accent"
+            onClick={() => setEntryMethod("scan")}
+            className={`flex-1 rounded-lg py-2 text-xs font-bold transition-all ${
+              entryMethod === "scan"
+                ? "bg-white text-slate-900 shadow-2xs"
+                : "text-slate-500 hover:text-slate-900"
+            }`}
           >
-            <CloseIcon />
+            Barcode / RFID Scan
           </button>
-        </header>
+          <button
+            type="button"
+            onClick={() => setEntryMethod("manual")}
+            className={`flex-1 rounded-lg py-2 text-xs font-bold transition-all ${
+              entryMethod === "manual"
+                ? "bg-white text-slate-900 shadow-2xs"
+                : "text-slate-500 hover:text-slate-900"
+            }`}
+          >
+            Manual Entry
+          </button>
+        </div>
 
-        <form onSubmit={handleSubmit} className="flex flex-1 flex-col overflow-y-auto px-6 py-5">
+        {/* Equipment Identification Field */}
+        <div className="space-y-1.5">
+          <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider">
+            Equipment Identifier
+          </label>
           <div className="flex gap-2">
-            <TabButton active={entryMethod === "scan"} onClick={() => setEntryMethod("scan")}>
-              Scan
-            </TabButton>
-            <TabButton active={entryMethod === "manual"} onClick={() => setEntryMethod("manual")}>
-              Manual Entry
-            </TabButton>
-          </div>
-
-          <div className="mt-4 space-y-4">
-            <div className="space-y-1.5">
-              <FieldLabel>Equipment ID</FieldLabel>
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={equipmentId}
-                  onChange={(event) => setEquipmentId(event.target.value)}
-                  readOnly={entryMethod === "scan"}
-                  className="h-10 min-w-0 flex-1 rounded border border-border bg-bg/70 px-3 font-mono text-sm text-text-primary outline-none transition-colors placeholder:text-text-dim focus:border-accent disabled:cursor-not-allowed"
-                />
-                {entryMethod === "scan" && (
-                  <button
-                    type="button"
-                    onClick={handleSimulateScan}
-                    disabled={scanning}
-                    className="rounded border border-accent bg-accent/10 px-4 py-2 font-heading text-xs uppercase tracking-[0.18em] text-accent transition-colors hover:bg-accent/15 disabled:cursor-not-allowed disabled:opacity-70"
-                  >
-                    {scanning ? "Scanning..." : "Simulate Scan"}
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {actionType === "check-out" ? (
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="space-y-1.5 sm:col-span-2">
-                  <FieldLabel>Site</FieldLabel>
-                  <select
-                    value={siteId}
-                    onChange={(event) => setSiteId(event.target.value)}
-                    className="h-10 w-full rounded border border-border bg-bg/70 px-3 font-mono text-sm text-text-primary outline-none transition-colors focus:border-accent"
-                  >
-                    {siteOptions.map((site) => (
-                      <option key={site} value={site}>
-                        {site}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="space-y-1.5">
-                  <FieldLabel>Operator ID</FieldLabel>
-                  <input
-                    type="text"
-                    value={operatorId}
-                    onChange={(event) => setOperatorId(event.target.value)}
-                    className="h-10 w-full rounded border border-border bg-bg/70 px-3 font-mono text-sm text-text-primary outline-none transition-colors placeholder:text-text-dim focus:border-accent"
-                    placeholder="OP-101"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <FieldLabel>Rental Days</FieldLabel>
-                  <input
-                    type="number"
-                    min="1"
-                    value={rentalDays}
-                    onChange={(event) => setRentalDays(event.target.value)}
-                    className="h-10 w-full rounded border border-border bg-bg/70 px-3 font-mono text-sm text-text-primary outline-none transition-colors focus:border-accent"
-                  />
-                </div>
-              </div>
-            ) : (
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <FieldLabel>Condition on return</FieldLabel>
-                  <select
-                    value={condition}
-                    onChange={(event) => setCondition(event.target.value)}
-                    className="h-10 w-full rounded border border-border bg-bg/70 px-3 font-mono text-sm text-text-primary outline-none transition-colors focus:border-accent"
-                  >
-                    <option value="Good">Good</option>
-                    <option value="Fair">Fair</option>
-                    <option value="Needs Service">Needs Service</option>
-                  </select>
-                </div>
-
-                <div className="space-y-1.5">
-                  <FieldLabel>Confirm return date</FieldLabel>
-                  <input
-                    type="date"
-                    value={returnDate}
-                    onChange={(event) => setReturnDate(event.target.value)}
-                    className="h-10 w-full rounded border border-border bg-bg/70 px-3 font-mono text-sm text-text-primary outline-none transition-colors focus:border-accent"
-                  />
-                </div>
-              </div>
+            <input
+              type="text"
+              value={equipmentId}
+              onChange={(e) => setEquipmentId(e.target.value)}
+              readOnly={entryMethod === "scan"}
+              className="w-full h-10 rounded-xl border border-slate-200 bg-white px-3 font-mono text-sm text-slate-900 shadow-xs outline-none transition-all focus:border-amber-400 focus:ring-2 focus:ring-amber-400/20 disabled:bg-slate-50 disabled:text-slate-500"
+            />
+            {entryMethod === "scan" && (
+              <Button
+                type="button"
+                variant="outline"
+                size="md"
+                isLoading={scanning}
+                onClick={handleSimulateScan}
+                className="shrink-0"
+              >
+                {scanning ? "Scanning..." : "Simulate Scan"}
+              </Button>
             )}
           </div>
+        </div>
 
-          <div className="mt-auto border-t border-border pt-4">
-            <button
-              type="submit"
-              className="flex w-full items-center justify-center rounded border border-accent bg-accent px-4 py-3 font-heading text-xs uppercase tracking-[0.2em] text-bg transition-colors hover:bg-accent/90"
-            >
-              {title}
-            </button>
+        {/* Action Type Fields */}
+        {actionType === "check-out" ? (
+          <div className="space-y-4">
+            <div>
+              <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">
+                Target Deployment Site
+              </label>
+              <select
+                value={siteId}
+                onChange={(e) => setSiteId(e.target.value)}
+                className="w-full h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-900 shadow-xs outline-none transition-all focus:border-amber-400 focus:ring-2 focus:ring-amber-400/20 cursor-pointer"
+              >
+                {siteOptions.map((site) => (
+                  <option key={site} value={site}>
+                    {site}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">
+                  Operator Identifier
+                </label>
+                <input
+                  type="text"
+                  value={operatorId}
+                  onChange={(e) => setOperatorId(e.target.value)}
+                  placeholder="OP-101"
+                  className="w-full h-10 rounded-xl border border-slate-200 bg-white px-3 font-mono text-sm text-slate-900 shadow-xs outline-none transition-all focus:border-amber-400 focus:ring-2 focus:ring-amber-400/20"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">
+                  Rental Period (Days)
+                </label>
+                <input
+                  type="number"
+                  min="1"
+                  value={rentalDays}
+                  onChange={(e) => setRentalDays(e.target.value)}
+                  className="w-full h-10 rounded-xl border border-slate-200 bg-white px-3 font-mono text-sm text-slate-900 shadow-xs outline-none transition-all focus:border-amber-400 focus:ring-2 focus:ring-amber-400/20"
+                />
+              </div>
+            </div>
           </div>
-        </form>
-      </aside>
-    </div>
+        ) : (
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">
+                Condition On Return
+              </label>
+              <select
+                value={condition}
+                onChange={(e) => setCondition(e.target.value)}
+                className="w-full h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-900 shadow-xs outline-none transition-all focus:border-amber-400 focus:ring-2 focus:ring-amber-400/20 cursor-pointer"
+              >
+                <option value="Good">Good</option>
+                <option value="Fair">Fair</option>
+                <option value="Needs Service">Needs Service</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">
+                Confirm Return Date
+              </label>
+              <input
+                type="date"
+                value={returnDate}
+                onChange={(e) => setReturnDate(e.target.value)}
+                className="w-full h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-900 shadow-xs outline-none transition-all focus:border-amber-400 focus:ring-2 focus:ring-amber-400/20"
+              />
+            </div>
+          </div>
+        )}
+      </form>
+    </Drawer>
   );
 }

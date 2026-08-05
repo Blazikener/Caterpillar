@@ -5,13 +5,15 @@ import {
   getUtilization,
 } from "../../data/mockData.js";
 import StatusBadge from "./StatusBadge.jsx";
+import MetricBadge from "../ui/MetricBadge.jsx";
+import EmptyState from "../ui/EmptyState.jsx";
 
 const SORTABLE_COLUMNS = [
   { key: "equipmentId", label: "Equipment ID", numeric: false },
   { key: "equipmentType", label: "Type", numeric: false },
   { key: "siteId", label: "Site", numeric: false },
   { key: "status", label: "Status", numeric: false },
-  { key: "lastOperatorId", label: "Last Operator", numeric: false },
+  { key: "lastOperatorId", label: "Operator", numeric: false },
   { key: "engineHoursPerDay", label: "Engine Hrs/Day", numeric: true },
   { key: "idleHoursPerDay", label: "Idle Hrs/Day", numeric: true },
   { key: "rentalDays", label: "Rental Days", numeric: true },
@@ -36,13 +38,8 @@ function getComparableValue(asset, key) {
 
 function SortIndicator({ active, direction }) {
   return (
-    <span className={`ml-1 inline-flex flex-col leading-none ${active ? "text-accent" : "text-text-dim"}`}>
-      <span className={`-mb-0.5 text-[8px] ${direction === "asc" ? "opacity-100" : "opacity-30"}`}>
-        ▲
-      </span>
-      <span className={`text-[8px] ${direction === "desc" ? "opacity-100" : "opacity-30"}`}>
-        ▼
-      </span>
+    <span className={`ml-1.5 inline-flex text-xs ${active ? "text-amber-600 font-bold" : "text-slate-300 opacity-60"}`}>
+      {active ? (direction === "asc" ? "↑" : "↓") : "↕"}
     </span>
   );
 }
@@ -54,45 +51,42 @@ function CellValue({ asset, columnKey }) {
 
   if (columnKey === "lastOperatorId") {
     if (asset.lastOperatorId === null) {
-      return <span className="rounded border border-dashed border-border px-2 py-1 font-heading text-[11px] uppercase tracking-[0.18em] text-text-dim">Unassigned</span>;
+      return (
+        <MetricBadge variant="neutral" size="sm" hasDot={false}>
+          Unassigned
+        </MetricBadge>
+      );
     }
-    return <span className="data-readout text-sm text-text-primary">{asset.lastOperatorId}</span>;
+    return <span className="font-mono text-xs font-semibold text-slate-800">{asset.lastOperatorId}</span>;
   }
 
   if (columnKey === "engineHoursPerDay" || columnKey === "idleHoursPerDay") {
-    return <span className="data-readout text-sm text-text-primary">{asset[columnKey].toFixed(1)}h</span>;
+    return <span className="font-mono text-xs text-slate-700">{asset[columnKey].toFixed(1)}h</span>;
   }
 
   if (columnKey === "rentalDays") {
-    return <span className="data-readout text-sm text-text-primary">{asset.rentalDays}d</span>;
+    return <span className="font-mono text-xs text-slate-700">{asset.rentalDays}d</span>;
   }
 
   if (columnKey === "remainingDays") {
     const remainingDays = getRemainingDays(asset);
     return (
-      <span className={`data-readout text-sm ${remainingDays < 0 ? "text-status-overdue" : "text-text-primary"}`}>
+      <span className={`font-mono text-xs font-bold ${remainingDays < 0 ? "text-red-600" : "text-slate-800"}`}>
         {remainingDays}d
       </span>
     );
   }
 
   if (columnKey === "condition") {
+    const isService = asset.condition === "Needs Service";
     return (
-      <span
-        className="font-heading text-xs uppercase tracking-[0.18em]"
-        style={{
-          color:
-            asset.condition === "Needs Service"
-              ? "var(--status-maintenance)"
-              : "var(--text)",
-        }}
-      >
+      <span className={`text-xs font-medium ${isService ? "text-amber-700 font-semibold" : "text-slate-700"}`}>
         {asset.condition}
       </span>
     );
   }
 
-  return <span className="data-readout text-sm text-text-primary">{asset[columnKey]}</span>;
+  return <span className="text-xs font-medium text-slate-800">{asset[columnKey]}</span>;
 }
 
 export default function AssetTable({ assets, onRowClick = () => {} }) {
@@ -127,28 +121,39 @@ export default function AssetTable({ assets, onRowClick = () => {} }) {
         return currentKey;
       }
 
-      setSortDirection(columnKey === "remainingDays" || columnKey === "rentalDays" || columnKey === "engineHoursPerDay" || columnKey === "idleHoursPerDay" ? "desc" : "asc");
+      setSortDirection(
+        columnKey === "remainingDays" ||
+          columnKey === "rentalDays" ||
+          columnKey === "engineHoursPerDay" ||
+          columnKey === "idleHoursPerDay"
+          ? "desc"
+          : "asc"
+      );
       return columnKey;
     });
   }
 
   return (
-    <div className="panel overflow-hidden">
-      <div className="border-b border-border px-4 py-4 md:px-5">
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <h2 className="panel-header">Assets</h2>
-            <p className="mt-1 text-sm text-text-dim">
-              Dense operational view for tracked rental equipment.
-            </p>
-          </div>
-          <p className="data-readout text-sm text-text-dim">{sortedAssets.length} rows</p>
+    <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+      {/* Table Header Bar */}
+      <div className="border-b border-slate-100 px-6 py-4 flex items-center justify-between gap-4">
+        <div>
+          <h2 className="text-base font-bold text-slate-900 tracking-tight">
+            Equipment Assets
+          </h2>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Operational directory of tracked rental equipment
+          </p>
         </div>
+        <span className="font-mono text-xs text-slate-500 font-semibold bg-slate-100 border border-slate-200 px-2.5 py-1 rounded-md">
+          {sortedAssets.length} Assets
+        </span>
       </div>
 
+      {/* Scrollable Table View */}
       <div className="asset-table-scroll smooth-scroll-x overflow-x-auto">
-        <table className="min-w-full border-collapse">
-          <thead className="bg-bg/60">
+        <table className="min-w-full border-collapse text-left text-xs">
+          <thead className="bg-slate-50/90 backdrop-blur-xs sticky top-0 z-10 border-b border-slate-200/80">
             <tr>
               {SORTABLE_COLUMNS.map((column) => {
                 const active = sortKey === column.key;
@@ -156,15 +161,15 @@ export default function AssetTable({ assets, onRowClick = () => {} }) {
                   <th
                     key={column.key}
                     scope="col"
-                    className={`whitespace-nowrap border-b border-border px-4 py-3 text-left ${
+                    className={`whitespace-nowrap px-4 py-3 text-[11px] font-bold uppercase tracking-wider text-slate-500 select-none ${
                       column.numeric ? "text-right" : "text-left"
                     }`}
                   >
                     <button
                       type="button"
                       onClick={() => handleHeaderClick(column.key)}
-                      className={`inline-flex items-center font-heading text-[11px] uppercase tracking-[0.18em] transition-smooth ${
-                        active ? "text-accent" : "text-text-dim hover:text-text-primary"
+                      className={`inline-flex items-center transition-colors ${
+                        active ? "text-amber-700 font-bold" : "hover:text-slate-900"
                       } ${column.numeric ? "justify-end" : "justify-start"}`}
                     >
                       {column.label}
@@ -176,22 +181,18 @@ export default function AssetTable({ assets, onRowClick = () => {} }) {
             </tr>
           </thead>
 
-          <tbody>
+          <tbody className="divide-y divide-slate-100 bg-white">
             {sortedAssets.length === 0 ? (
               <tr>
-                <td colSpan={SORTABLE_COLUMNS.length} className="px-4 py-12 text-center">
-                  <p className="font-heading text-sm uppercase tracking-[0.18em] text-text-dim">
-                    No matching assets
-                  </p>
-                  <p className="mt-1 text-sm text-text-dim">
-                    Adjust the filters to bring rows back into view.
-                  </p>
+                <td colSpan={SORTABLE_COLUMNS.length} className="p-8">
+                  <EmptyState
+                    title="No Matching Equipment Assets"
+                    description="Try clearing search queries or adjusting filters to bring rows back into view."
+                  />
                 </td>
               </tr>
             ) : (
               sortedAssets.map((asset) => {
-                const status = getStatus(asset);
-
                 return (
                   <tr
                     key={asset.equipmentId}
@@ -205,42 +206,42 @@ export default function AssetTable({ assets, onRowClick = () => {} }) {
                     tabIndex={0}
                     role="button"
                     aria-label={`Open asset ${asset.equipmentId}`}
-                    className="group cursor-pointer border-b border-border/70 transition-smooth hover:bg-bg/50 focus:bg-bg/60 focus:outline-none"
+                    className="group transition-colors hover:bg-slate-50/80 focus:bg-slate-100/60 focus:outline-none"
                   >
-                    <td className="whitespace-nowrap px-4 py-3">
-                      <span className="data-readout text-sm font-medium text-accent transition-smooth">
+                    <td className="whitespace-nowrap px-4 py-3.5">
+                      <span className="font-mono text-xs font-bold text-slate-900 group-hover:text-amber-600 transition-colors">
                         {asset.equipmentId}
                       </span>
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3">
-                      <span className="font-heading text-xs uppercase tracking-[0.18em] text-text-primary transition-smooth">
+                    <td className="whitespace-nowrap px-4 py-3.5">
+                      <span className="font-medium text-slate-700">
                         {asset.equipmentType}
                       </span>
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3">
-                      <span className="font-heading text-xs uppercase tracking-[0.18em] text-text-primary transition-smooth">
+                    <td className="whitespace-nowrap px-4 py-3.5">
+                      <span className="font-medium text-slate-700">
                         {asset.siteId}
                       </span>
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3">
-                      <StatusBadge status={status} />
+                    <td className="whitespace-nowrap px-4 py-3.5">
+                      <CellValue asset={asset} columnKey="status" />
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3">
+                    <td className="whitespace-nowrap px-4 py-3.5">
                       <CellValue asset={asset} columnKey="lastOperatorId" />
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-right">
+                    <td className="whitespace-nowrap px-4 py-3.5 text-right">
                       <CellValue asset={asset} columnKey="engineHoursPerDay" />
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-right">
+                    <td className="whitespace-nowrap px-4 py-3.5 text-right">
                       <CellValue asset={asset} columnKey="idleHoursPerDay" />
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-right">
+                    <td className="whitespace-nowrap px-4 py-3.5 text-right">
                       <CellValue asset={asset} columnKey="rentalDays" />
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-right">
+                    <td className="whitespace-nowrap px-4 py-3.5 text-right">
                       <CellValue asset={asset} columnKey="remainingDays" />
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3">
+                    <td className="whitespace-nowrap px-4 py-3.5">
                       <CellValue asset={asset} columnKey="condition" />
                     </td>
                   </tr>
