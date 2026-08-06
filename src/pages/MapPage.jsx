@@ -10,7 +10,7 @@ import EmptyState from "../components/ui/EmptyState.jsx";
 import Card from "../components/ui/Card.jsx";
 
 // Target machine scope
-const EXPECTED_MACHINES = ["JCB-101", "CAT-205", "EXC-303"];
+const EXPECTED_MACHINES = ["CAT-101", "CAT-205", "CAT-303"];
 
 // Custom Leaflet marker icons using design system tokens
 function createMarkerIcon(status) {
@@ -139,7 +139,7 @@ export default function MapPage() {
     <div className="p-6 lg:p-8 space-y-6 max-w-7xl mx-auto">
       <PageHeader
         title="Live Geofence Telemetry & Map"
-        subtitle="Real-time WebSocket location tracking for machines JCB-101, CAT-205, and EXC-303"
+        subtitle="Real-time WebSocket location tracking for CAT-101, CAT-205, and CAT-303"
         action={
           <div className="flex items-center gap-2">
             <MetricBadge

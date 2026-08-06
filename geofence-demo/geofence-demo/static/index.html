@@ -69,6 +69,7 @@ L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
 
 const markers = {};   // machine_id -> L.CircleMarker
 const machineMeta = {}; // machine_id -> {site, status}
+const geofenceLayers = [];
 
 function ensureMarker(machineId, lat, lng, status) {
   if (!markers[machineId]) {
@@ -129,15 +130,39 @@ function showToast(alert) {
 async function loadGeofences() {
   const res = await fetch('/api/geofences');
   const fences = await res.json();
+  const bounds = L.latLngBounds([]);
+
   fences.forEach(f => {
+    let layer;
     if (f.type === 'polygon') {
-      L.polygon(f.points, { color: '#3b82f6', weight: 2, fillOpacity: 0.05 })
-        .addTo(map).bindTooltip(f.name);
+      layer = L.polygon(f.points, {
+        color: '#fbbf24',
+        weight: 3,
+        fillColor: '#f59e0b',
+        fillOpacity: 0.18,
+        dashArray: '4 4',
+      }).addTo(map).bindTooltip(f.name);
+
+      f.points.forEach(point => bounds.extend([point[0], point[1]]));
     } else if (f.type === 'circle') {
-      L.circle(f.center, { radius: f.radius_m, color: '#3b82f6', weight: 2, fillOpacity: 0.05 })
-        .addTo(map).bindTooltip(f.name);
+      layer = L.circle(f.center, {
+        radius: f.radius_m,
+        color: '#fbbf24',
+        weight: 3,
+        fillColor: '#f59e0b',
+        fillOpacity: 0.16,
+        dashArray: '4 4',
+      }).addTo(map).bindTooltip(f.name);
+
+      bounds.extend([f.center[0], f.center[1]]);
     }
+
+    if (layer) geofenceLayers.push(layer);
   });
+
+  if (bounds.isValid()) {
+    map.fitBounds(bounds.pad(0.35));
+  }
 }
 
 // ---- Initial machine snapshot ----

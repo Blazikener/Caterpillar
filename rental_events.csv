@@ -1,0 +1,5 @@
+event_type,site_id,equipment_type,event_at
+reservation,SITE-001,Excavator,2026-08-06T05:48:05.132834Z
+reservation,SITE-001,Excavator,2026-08-06T07:44:55.322000Z
+reservation,SITE-001,Excavator,2026-08-06T07:45:09.196000Z
+reservation,SITE-001,Excavator,2026-08-06T07:45:20.716000Z

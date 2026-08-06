@@ -27,9 +27,10 @@ import time
 import uuid
 from datetime import datetime, timezone
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
 from shapely.geometry import Point, Polygon
 
 app = FastAPI(title="Machinery Geofencing Demo")
@@ -151,6 +152,14 @@ def now_iso():
     return datetime.now(timezone.utc).isoformat()
 
 
+class LocationEvent(BaseModel):
+    """GPS message contract used by either a physical tracker or the simulator."""
+
+    lat: float = Field(ge=-90, le=90)
+    lng: float = Field(ge=-180, le=180)
+    timestamp: datetime | None = None
+
+
 async def push_location(machine_id: str):
     s = STATE[machine_id]
     await manager.broadcast({
@@ -175,6 +184,26 @@ async def raise_alert(machine_id: str, message: str):
     ALERTS.insert(0, alert)
     del ALERTS[MAX_ALERTS:]
     await manager.broadcast({"type": "alert", **alert})
+
+
+async def process_location(machine_id: str, lat: float, lng: float, timestamp: datetime | None = None):
+    """Single source of truth for map state, boundary detection and alerts."""
+    if machine_id not in MACHINES:
+        raise HTTPException(status_code=404, detail=f"Unknown machine: {machine_id}")
+    previous_status = STATE[machine_id]["status"]
+    status = check_geofence(machine_id, lat, lng)
+    STATE[machine_id].update(
+        lat=lat,
+        lng=lng,
+        status=status,
+        last_seen=(timestamp or datetime.now(timezone.utc)).isoformat(),
+    )
+    if status == "outside" and previous_status != "outside":
+        await raise_alert(machine_id, f"{machine_id} left {STATE[machine_id]['site']} boundary")
+    elif status == "inside" and previous_status == "outside":
+        await raise_alert(machine_id, f"{machine_id} returned inside boundary")
+    await push_location(machine_id)
+    return STATE[machine_id]
 
 
 # ---------------------------------------------------------------------------
@@ -306,14 +335,23 @@ async def get_alerts():
     return ALERTS
 
 
+@app.post("/api/locations/{machine_id}")
+async def ingest_location(machine_id: str, event: LocationEvent):
+    """Receive a live GPS reading and immediately synchronize all dashboards."""
+    return await process_location(machine_id, event.lat, event.lng, event.timestamp)
+
+
 @app.websocket("/ws")
 async def websocket_endpoint(ws: WebSocket):
     await manager.connect(ws)
     try:
-        # send initial snapshot right away so the map isn't empty on load
+        # Replay current state and recent transitions before streaming new data.
+        # The map and alert feed therefore describe the same geofence state on load.
         for m in STATE.values():
             if m["lat"] is not None:
                 await ws.send_text(json.dumps({"type": "location_update", **m}))
+        for alert in ALERTS:
+            await ws.send_text(json.dumps({"type": "alert", **alert}))
         while True:
             await ws.receive_text()  # we don't expect client messages; just keep alive
     except WebSocketDisconnect:

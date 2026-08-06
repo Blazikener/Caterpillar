@@ -1,0 +1,2 @@
+equipment_id,equipment_type,site_id,operator_id,engine_hours_day,idle_hours_day,rental_days,observed_at,received_at
+CSV-TEST-001,Excavator,SITE-001,OP-101,0.5,12.0,18,2026-08-06T05:48:05.082097Z,2026-08-06T05:48:05.115117+00:00

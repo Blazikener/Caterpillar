@@ -8,7 +8,7 @@ const PRIMARY_NAV = [
   { id: "Map", label: "Map & Live Telemetry", icon: "M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" }
 ];
 
-const PLACEHOLDERS = [
+const ANALYTICS_NAV = [
   { id: "Forecast", label: "Demand Forecast", icon: "M7 12l3-3 3 3 4-4M8 21l4-4 4 4M3 4h18" },
   { id: "Anomalies", label: "Anomaly Engine", icon: "M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" }
 ];
@@ -93,18 +93,19 @@ export default function Sidebar({ activeTab, onTabChange }) {
         </nav>
       </div>
 
-      {/* Placeholder Modules */}
+      {/* Analytics Modules */}
       <div className="mt-8 border-t border-slate-100 pt-5 space-y-1">
         <p className="px-2 pb-1.5 font-mono text-[10px] uppercase tracking-wider text-slate-400 font-bold">
           Analytics Engine
         </p>
         <div className="space-y-1">
-          {PLACEHOLDERS.map((item) => (
+          {ANALYTICS_NAV.map((item) => (
             <NavItem
               key={item.id}
               label={item.label}
               icon={item.icon}
-              disabled
+              active={activeTab === item.id}
+              onClick={() => onTabChange(item.id)}
             />
           ))}
         </div>
