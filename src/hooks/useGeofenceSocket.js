@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 
-const DEFAULT_WS_URL = "ws://localhost:8000/ws";
+const DEFAULT_WS_URL = "ws://localhost:8002/ws";
 const RECONNECT_INTERVAL = 3000;
 const MAX_ALERTS = 20;
 

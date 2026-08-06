@@ -156,7 +156,7 @@ export default function MapPage() {
       {showEmptyState ? (
         <EmptyState
           title="Live Tracking Unavailable"
-          description="Unable to connect to the geofence WebSocket feed at ws://localhost:8000/ws. Please check if your teammate's backend server is running."
+          description="Unable to connect to the geofence WebSocket feed at ws://localhost:8002/ws. Please check if the geofencing backend server is running."
           icon={
             <svg
               className="w-6 h-6 text-red-500"

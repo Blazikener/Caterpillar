@@ -1,84 +1,12 @@
 <!doctype html>
 <html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>CAT Fleet Command Center</title>
-  <style>
-    :root { --bg:#0b1220; --surface:#121d30; --surface2:#17243a; --line:#2b3a52; --text:#e8eef8; --muted:#9aabc2; --gold:#f4b41a; --red:#f87171; --green:#51d59a; --blue:#6fa8ff; }
-    * { box-sizing:border-box; } body { margin:0; color:var(--text); background:var(--bg); font:14px/1.45 Inter,Segoe UI,Arial,sans-serif; }
-    header { padding:28px max(24px,calc((100% - 1240px)/2)); border-bottom:1px solid var(--line); display:flex; justify-content:space-between; align-items:center; gap:16px; }
-    h1,h2,p { margin:0; } h1 { font-size:24px; letter-spacing:-.5px; } h2 { font-size:15px; } .eyebrow { color:var(--gold); font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:1.4px; margin-bottom:4px; }
-    .status { color:var(--green); border:1px solid #277354; border-radius:999px; padding:6px 10px; font-size:12px; white-space:nowrap; }
-    main { max-width:1240px; margin:auto; padding:26px 24px 48px; } .summary { color:var(--muted); margin-top:6px; }
-    .kpis { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin:24px 0; } .card { background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:18px; }
-    .kpi-label { color:var(--muted); font-size:12px; } .kpi-value { font-size:28px; font-weight:700; margin-top:4px; } .kpi-note { color:var(--muted); font-size:12px; margin-top:4px; }
-    .kpi-risk .kpi-value { color:var(--red); } .kpi-demand .kpi-value { color:var(--blue); }
-    .grid { display:grid; grid-template-columns:1.45fr .85fr; gap:14px; } .section-head { display:flex; justify-content:space-between; align-items:baseline; margin-bottom:14px; } .meta { color:var(--muted); font-size:12px; }
-    table { width:100%; border-collapse:collapse; } th { text-align:left; color:var(--muted); font-size:11px; text-transform:uppercase; letter-spacing:.8px; padding:0 0 10px; } td { border-top:1px solid var(--line); padding:12px 4px; }
-    .delta { font-weight:700; } .positive { color:var(--gold); } .negative { color:var(--green); } .neutral { color:var(--muted); }
-    .bar { height:8px; min-width:78px; background:#23324a; border-radius:99px; overflow:hidden; } .bar > span { display:block; height:100%; background:var(--blue); border-radius:99px; }
-    .anomaly { display:flex; gap:12px; padding:12px 0; border-top:1px solid var(--line); } .severity { width:8px; border-radius:8px; background:var(--red); flex:0 0 8px; }
-    .asset { font-weight:700; } .anomaly small { color:var(--muted); display:block; margin-top:2px; } .empty { color:var(--muted); padding:18px 0; }
-    .recommendation { margin-top:18px; border-left:3px solid var(--gold); padding:10px 12px; background:#1a1b1b; border-radius:0 8px 8px 0; color:#dce4ef; }
-    .recommendation strong { color:var(--gold); } .error { color:var(--red); padding:20px; } footer { max-width:1240px; margin:auto; padding:0 24px 32px; color:var(--muted); font-size:12px; }
-    @media (max-width:800px) { header { padding:20px 16px; } main { padding:20px 16px 36px; } .kpis { grid-template-columns:repeat(2,1fr); } .grid { grid-template-columns:1fr; } table { font-size:12px; } .hide-mobile { display:none; } }
-  </style>
-</head>
-<body>
-  <header>
-    <div><div class="eyebrow">Caterpillar Hackathon · Equipment Intelligence</div><h1>Fleet Command Center</h1></div>
-    <div class="status">● Live synthetic data</div>
-  </header>
-  <main>
-    <p class="summary" id="summary">Loading operational intelligence…</p>
-    <section class="kpis">
-      <div class="card kpi-demand"><div class="kpi-label">Active rentals today</div><div class="kpi-value" id="activeTotal">—</div><div class="kpi-note">Across all monitored sites</div></div>
-      <div class="card kpi-demand"><div class="kpi-label">Forecast rentals tomorrow</div><div class="kpi-value" id="forecastTotal">—</div><div class="kpi-note">Site/type-aware prediction</div></div>
-      <div class="card"><div class="kpi-label">Sites monitored</div><div class="kpi-value" id="siteTotal">—</div><div class="kpi-note">Demand model evaluated per site</div></div>
-      <div class="card kpi-risk"><div class="kpi-label">Flagged assets</div><div class="kpi-value" id="riskTotal">—</div><div class="kpi-note">Isolation Forest risk queue</div></div>
-    </section>
-    <section class="grid">
-      <article class="card">
-        <div class="section-head"><h2>Site demand outlook</h2><span class="meta" id="forecastDate"></span></div>
-        <table><thead><tr><th>Site</th><th>Today</th><th>Tomorrow</th><th>Change</th><th class="hide-mobile">Demand level</th></tr></thead><tbody id="siteRows"></tbody></table>
-      </article>
-      <article class="card">
-        <div class="section-head"><h2>Priority anomaly queue</h2><span class="meta">Most severe first</span></div>
-        <div id="anomalyRows"></div>
-      </article>
-    </section>
-    <section class="card" style="margin-top:14px"><h2>Recommended actions</h2><div id="recommendations"></div></section>
-  </main>
-  <footer>Forecast strategy is chosen per site: Random Forest only where it outperforms the lag-1 baseline.</footer>
-  <script>
-    const byId = id => document.getElementById(id);
-    const esc = value => String(value ?? 'Unassigned').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-    const total = (items, key) => items.reduce((sum, item) => sum + item[key], 0);
-    async function loadDashboard() {
-      const [summaryResponse, anomalyResponse] = await Promise.all([
-        fetch('/api/v1/operations-summary'), fetch('/api/v1/anomalies')
-      ]);
-      if (!summaryResponse.ok || !anomalyResponse.ok) throw new Error('Could not load intelligence data.');
-      const summary = await summaryResponse.json();
-      const anomalies = await anomalyResponse.json();
-      const active = total(summary.sites, 'active_rentals_today');
-      const forecast = total(summary.sites, 'forecast_active_rentals');
-      byId('summary').textContent = `Data through ${summary.data_through}. Forecasting demand for ${summary.forecast_for}.`;
-      byId('activeTotal').textContent = active; byId('forecastTotal').textContent = forecast;
-      byId('siteTotal').textContent = summary.sites.length; byId('riskTotal').textContent = summary.total_flagged_assets;
-      byId('forecastDate').textContent = `Forecast: ${summary.forecast_for}`;
-      const maxDemand = Math.max(...summary.sites.map(s => Math.max(s.active_rentals_today, s.forecast_active_rentals)), 1);
-      byId('siteRows').innerHTML = summary.sites.map(site => {
-        const deltaClass = site.change > 0 ? 'positive' : site.change < 0 ? 'negative' : 'neutral';
-        const delta = site.change > 0 ? `+${site.change}` : site.change;
-        const width = Math.round(site.forecast_active_rentals / maxDemand * 100);
-        return `<tr><td><strong>${esc(site.site_id)}</strong><br><span class="meta">${site.model_backed_equipment_types}/8 ML-backed types</span></td><td>${site.active_rentals_today}</td><td>${site.forecast_active_rentals}</td><td class="delta ${deltaClass}">${delta}</td><td class="hide-mobile"><div class="bar"><span style="width:${width}%"></span></div></td></tr>`;
-      }).join('');
-      byId('anomalyRows').innerHTML = anomalies.flagged_assets.slice(0, 6).map(asset => `<div class="anomaly"><div class="severity"></div><div><div class="asset">${esc(asset.equipment_id)} · ${esc(asset.anomaly_type)}</div><small>${esc(asset.type)} · ${esc(asset.site_id)} · Utilization ${(asset.utilization_ratio * 100).toFixed(0)}%</small></div></div>`).join('') || '<p class="empty">No anomalies detected.</p>';
-      byId('recommendations').innerHTML = summary.sites.map(site => `<div class="recommendation"><strong>${esc(site.site_id)}:</strong> ${esc(site.recommendation)}</div>`).join('');
-    }
-    loadDashboard().catch(error => { document.querySelector('main').innerHTML = `<p class="error">${esc(error.message)}</p>`; });
-  </script>
-</body>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>CAT Fleet Command Center</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
 </html>
