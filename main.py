@@ -1,328 +1,215 @@
-"""
-Real-Time Machinery Tracking & Geofencing System — Demo Backend
-==================================================================
-
-No hardware required. This backend runs a built-in SIMULATOR that plays the
-role of "Machine + GPS Tracker" from the system design. It generates live
-lat/lng points for a few virtual machines, checks each point against its
-assigned geofence, updates status (inside / outside / offline), raises
-alerts on boundary violations, and pushes everything to the dashboard over
-WebSocket — exactly the same contract a real GPS tracker feed would use.
-
-To go from this demo to production, you would only replace `simulator.py`
-logic with a real MQTT subscriber that receives points from actual GPS
-trackers. Nothing else in this file needs to change.
-
-Run:
-    pip install -r requirements.txt --break-system-packages
-    uvicorn main:app --reload --port 8000
-Then open http://localhost:8000 in a browser.
-"""
-
-import asyncio
-import json
+from pathlib import Path
+from typing import Optional
+from datetime import date
 import math
-import random
-import time
-import uuid
-from datetime import datetime, timezone
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
-from fastapi.staticfiles import StaticFiles
-from shapely.geometry import Point, Polygon
+from pydantic import BaseModel, ConfigDict, Field
+import pandas as pd
+import joblib
 
-app = FastAPI(title="Machinery Geofencing Demo")
+BASE_DIR = Path(__file__).resolve().parent
+ANOMALIES_FILE = BASE_DIR / "flagged_anomalies.csv"
+FORECAST_MODEL_FILE = BASE_DIR / "demand_forecast_model.pkl"
+DAILY_DEMAND_FILE = BASE_DIR / "daily_demand.csv"
+DASHBOARD_FILE = BASE_DIR / "index.html"
 
-# ---------------------------------------------------------------------------
-# 1. GEOFENCE DEFINITIONS
-# ---------------------------------------------------------------------------
-# Site A: polygon geofence (a rough rectangular work-site boundary)
-SITE_A_CENTER = (13.0850, 80.2700)
-_half = 0.0035  # ~ 390m
-SITE_A_POLYGON_POINTS = [
-    (SITE_A_CENTER[0] + _half, SITE_A_CENTER[1] - _half),
-    (SITE_A_CENTER[0] + _half, SITE_A_CENTER[1] + _half),
-    (SITE_A_CENTER[0] - _half, SITE_A_CENTER[1] + _half),
-    (SITE_A_CENTER[0] - _half, SITE_A_CENTER[1] - _half),
-]
-SITE_A_SHAPE = Polygon(SITE_A_POLYGON_POINTS)
+app = FastAPI(
+    title="Equipment Intelligence API",
+    version="1.0.0",
+    description="Anomaly detection and demand-forecasting endpoints for fleet operations.",
+)
 
-# Site B: circular geofence (e.g. a smaller yard / quarry boundary)
-SITE_B_CENTER = (13.0700, 80.2750)
-SITE_B_RADIUS_M = 300
-
-GEOFENCES = [
-    {
-        "id": "site-a",
-        "name": "Site A (Main Yard)",
-        "type": "polygon",
-        "points": [[lat, lng] for lat, lng in SITE_A_POLYGON_POINTS],
-    },
-    {
-        "id": "site-b",
-        "name": "Site B (Quarry)",
-        "type": "circle",
-        "center": [SITE_B_CENTER[0], SITE_B_CENTER[1]],
-        "radius_m": SITE_B_RADIUS_M,
-    },
-]
-
-# ---------------------------------------------------------------------------
-# 2. MACHINE REGISTRY
-# ---------------------------------------------------------------------------
-MACHINES = {
-    "CAT-101": {"site": "site-a", "kind": "polygon-wander"},
-    "CAT-205": {"site": "site-b", "kind": "circle-orbit"},
-    "CAT-303": {"site": "site-a", "kind": "goes-offline"},
-}
-
-# Live state, mutated by the simulator loop
-STATE = {
-    m: {
-        "machine_id": m,
-        "site": info["site"],
-        "lat": None,
-        "lng": None,
-        "status": "offline",   # inside | outside | offline
-        "last_seen": None,
-    }
-    for m, info in MACHINES.items()
-}
-
-ALERTS: list[dict] = []
-MAX_ALERTS = 50
-
-# ---------------------------------------------------------------------------
-# 3. GEO HELPERS
-# ---------------------------------------------------------------------------
-EARTH_R = 6371000.0
+# Load the trained forecasting model on startup
+try:
+    forecast_model = joblib.load(FORECAST_MODEL_FILE)
+except FileNotFoundError:
+    forecast_model = None
 
 
-def haversine_m(lat1, lng1, lat2, lng2):
-    p1, p2 = math.radians(lat1), math.radians(lat2)
-    dphi = math.radians(lat2 - lat1)
-    dlmb = math.radians(lng2 - lng1)
-    a = math.sin(dphi / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dlmb / 2) ** 2
-    return 2 * EARTH_R * math.asin(math.sqrt(a))
+class AnomalyAsset(BaseModel):
+    """A flagged equipment rental record, ordered by anomaly severity."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    equipment_id: str
+    type: Optional[str] = None
+    site_id: Optional[str] = None
+    check_in_date: str
+    check_out_date: str
+    engine_hours_day: float = Field(ge=0)
+    idle_hours_day: float = Field(ge=0)
+    rental_days: int = Field(ge=0)
+    operator_id: Optional[str] = None
+    anomaly_type: str
+    utilization_ratio: float = Field(ge=0, le=1)
+    site_missing: int = Field(ge=0, le=1)
+    operator_missing: int = Field(ge=0, le=1)
+    anomaly_score_raw: float
+    predicted_anomaly: bool
 
 
-def check_geofence(machine_id: str, lat: float, lng: float) -> str:
-    """Returns 'inside' or 'outside' for the machine's assigned geofence."""
-    site_id = MACHINES[machine_id]["site"]
-    fence = next(f for f in GEOFENCES if f["id"] == site_id)
-    if fence["type"] == "polygon":
-        return "inside" if SITE_A_SHAPE.contains(Point(lat, lng)) else "outside"
-    else:  # circle
-        d = haversine_m(lat, lng, fence["center"][0], fence["center"][1])
-        return "inside" if d <= fence["radius_m"] else "outside"
+class AnomalyResponse(BaseModel):
+    flagged_assets: list[AnomalyAsset]
+    total_count: int = Field(ge=0)
 
 
-# ---------------------------------------------------------------------------
-# 4. WEBSOCKET CONNECTION MANAGER
-# ---------------------------------------------------------------------------
-class ConnectionManager:
-    def __init__(self):
-        self.active: list[WebSocket] = []
+class ForecastRequest(BaseModel):
+    """Site/type demand signals used to forecast the next day's rentals."""
 
-    async def connect(self, ws: WebSocket):
-        await ws.accept()
-        self.active.append(ws)
+    model_config = ConfigDict(extra="forbid")
 
-    def disconnect(self, ws: WebSocket):
-        if ws in self.active:
-            self.active.remove(ws)
-
-    async def broadcast(self, message: dict):
-        dead = []
-        for ws in self.active:
-            try:
-                await ws.send_text(json.dumps(message))
-            except Exception:
-                dead.append(ws)
-        for d in dead:
-            self.disconnect(d)
+    site_id: str = Field(pattern=r"^SITE-\d{3}$")
+    equipment_type: str = Field(min_length=1, max_length=50)
+    active_rentals_yesterday: int = Field(ge=0, le=100_000)
+    active_rentals_last_week: int = Field(ge=0, le=100_000)
+    rolling_avg_7_days: float = Field(ge=0, le=100_000)
+    forecast_date: date
 
 
-manager = ConnectionManager()
+class ForecastResponse(BaseModel):
+    predicted_active_rentals_tomorrow: int = Field(ge=0)
+    selected_strategy: str
+    status: str
 
 
-def now_iso():
-    return datetime.now(timezone.utc).isoformat()
+def build_forecast_features(
+    *,
+    equipment_type: str,
+    active_rentals_yesterday: int,
+    active_rentals_last_week: int,
+    rolling_avg_7_days: float,
+    forecast_date: date,
+) -> pd.DataFrame:
+    """Create one inference row with the exact feature names used in training."""
+    day_of_year = forecast_date.timetuple().tm_yday
+    return pd.DataFrame(
+        [[
+            active_rentals_yesterday,
+            active_rentals_last_week,
+            rolling_avg_7_days,
+            forecast_date.weekday(),
+            math.sin(2 * math.pi * day_of_year / 90),
+            math.cos(2 * math.pi * day_of_year / 90),
+            equipment_type,
+        ]],
+        columns=forecast_model["feature_columns"],
+    )
 
 
-async def push_location(machine_id: str):
-    s = STATE[machine_id]
-    await manager.broadcast({
-        "type": "location_update",
-        "machine_id": machine_id,
-        "site": s["site"],
-        "lat": s["lat"],
-        "lng": s["lng"],
-        "status": s["status"],
-        "timestamp": s["last_seen"],
-    })
+def forecast_site_type(site_id: str, features: pd.DataFrame, fallback: int) -> tuple[int, str]:
+    """Use the validated winning strategy for a site's equipment demand."""
+    strategy = forecast_model["strategies"][site_id]
+    if strategy == "random_forest":
+        prediction = forecast_model["models"][site_id].predict(features)[0]
+    else:
+        prediction = fallback
+    return max(0, round(prediction)), strategy
 
 
-async def raise_alert(machine_id: str, message: str):
-    alert = {
-        "id": str(uuid.uuid4())[:8],
-        "machine_id": machine_id,
-        "site": STATE[machine_id]["site"],
-        "message": message,
-        "timestamp": now_iso(),
-    }
-    ALERTS.insert(0, alert)
-    del ALERTS[MAX_ALERTS:]
-    await manager.broadcast({"type": "alert", **alert})
-
-
-# ---------------------------------------------------------------------------
-# 5. SIMULATOR — stands in for real GPS trackers over MQTT
-# ---------------------------------------------------------------------------
-async def simulate_polygon_wander(machine_id: str, start_time: float):
-    """Mostly wanders inside Site A; periodically drifts outside the fence."""
-    lat, lng = SITE_A_CENTER
-    prev_status = None
-    cycle_len = 30  # seconds: ~22s inside-ish, ~8s excursion outside
-    while True:
-        elapsed = time.time() - start_time
-        in_excursion = (elapsed % cycle_len) > (cycle_len - 8)
-
-        if in_excursion:
-            # deliberately step outside the polygon boundary
-            lat = SITE_A_CENTER[0] + _half * 2.2 + random.uniform(-0.0003, 0.0003)
-            lng = SITE_A_CENTER[1] + random.uniform(-0.0006, 0.0006)
-        else:
-            # small random walk, pulled back toward the site center
-            lat += random.uniform(-0.0004, 0.0004) + (SITE_A_CENTER[0] - lat) * 0.05
-            lng += random.uniform(-0.0004, 0.0004) + (SITE_A_CENTER[1] - lng) * 0.05
-
-        status = check_geofence(machine_id, lat, lng)
-        STATE[machine_id].update(lat=lat, lng=lng, status=status, last_seen=now_iso())
-
-        if status == "outside" and prev_status != "outside":
-            await raise_alert(machine_id, f"{machine_id} left {STATE[machine_id]['site']} boundary")
-        elif status == "inside" and prev_status == "outside":
-            await raise_alert(machine_id, f"{machine_id} returned inside boundary")
-        prev_status = status
-
-        await push_location(machine_id)
-        await asyncio.sleep(2)
-
-
-async def simulate_circle_orbit(machine_id: str, start_time: float):
-    """Orbits Site B's center; orbit radius oscillates past the fence radius."""
-    prev_status = None
-    period = 40  # seconds for a full breathing cycle
-    angular_speed = 2 * math.pi / 25  # radians/sec, full turn every 25s
-    while True:
-        elapsed = time.time() - start_time
-        angle = elapsed * angular_speed
-        radius_m = SITE_B_RADIUS_M * (0.7 + 0.5 * math.sin(2 * math.pi * elapsed / period))
-
-        dlat = (radius_m * math.cos(angle)) / 111320
-        dlng = (radius_m * math.sin(angle)) / (111320 * math.cos(math.radians(SITE_B_CENTER[0])))
-        lat = SITE_B_CENTER[0] + dlat
-        lng = SITE_B_CENTER[1] + dlng
-
-        status = check_geofence(machine_id, lat, lng)
-        STATE[machine_id].update(lat=lat, lng=lng, status=status, last_seen=now_iso())
-
-        if status == "outside" and prev_status != "outside":
-            await raise_alert(machine_id, f"{machine_id} left {STATE[machine_id]['site']} boundary")
-        elif status == "inside" and prev_status == "outside":
-            await raise_alert(machine_id, f"{machine_id} returned inside boundary")
-        prev_status = status
-
-        await push_location(machine_id)
-        await asyncio.sleep(2)
-
-
-async def simulate_goes_offline(machine_id: str, start_time: float):
-    """Stays inside Site A, but periodically stops transmitting (offline)."""
-    lat, lng = SITE_A_CENTER[0] - 0.001, SITE_A_CENTER[1] - 0.001
-    cycle_len = 45  # seconds: ~30s online, ~15s silent (offline)
-    was_offline = False
-    while True:
-        elapsed = time.time() - start_time
-        silent = (elapsed % cycle_len) > (cycle_len - 15)
-
-        if silent:
-            if not was_offline:
-                STATE[machine_id]["status"] = "offline"
-                await manager.broadcast({
-                    "type": "location_update",
-                    "machine_id": machine_id,
-                    "site": STATE[machine_id]["site"],
-                    "lat": STATE[machine_id]["lat"],
-                    "lng": STATE[machine_id]["lng"],
-                    "status": "offline",
-                    "timestamp": now_iso(),
-                })
-                was_offline = True
-            await asyncio.sleep(2)
-            continue
-
-        was_offline = False
-        lat += random.uniform(-0.0003, 0.0003)
-        lng += random.uniform(-0.0003, 0.0003)
-        status = check_geofence(machine_id, lat, lng)
-        STATE[machine_id].update(lat=lat, lng=lng, status=status, last_seen=now_iso())
-        await push_location(machine_id)
-        await asyncio.sleep(2)
-
-
-SIMULATORS = {
-    "polygon-wander": simulate_polygon_wander,
-    "circle-orbit": simulate_circle_orbit,
-    "goes-offline": simulate_goes_offline,
-}
-
-
-@app.on_event("startup")
-async def start_simulators():
-    start_time = time.time()
-    for machine_id, info in MACHINES.items():
-        fn = SIMULATORS[info["kind"]]
-        asyncio.create_task(fn(machine_id, start_time))
-
-
-# ---------------------------------------------------------------------------
-# 6. API ROUTES
-# ---------------------------------------------------------------------------
-@app.get("/api/machines")
-async def get_machines():
-    return list(STATE.values())
-
-
-@app.get("/api/geofences")
-async def get_geofences():
-    return GEOFENCES
-
-
-@app.get("/api/alerts")
-async def get_alerts():
-    return ALERTS
-
-
-@app.websocket("/ws")
-async def websocket_endpoint(ws: WebSocket):
-    await manager.connect(ws)
+@app.get("/api/v1/anomalies", response_model=AnomalyResponse)
+def get_anomalies() -> AnomalyResponse:
     try:
-        # send initial snapshot right away so the map isn't empty on load
-        for m in STATE.values():
-            if m["lat"] is not None:
-                await ws.send_text(json.dumps({"type": "location_update", **m}))
-        while True:
-            await ws.receive_text()  # we don't expect client messages; just keep alive
-    except WebSocketDisconnect:
-        manager.disconnect(ws)
+        anomalies_df = pd.read_csv(ANOMALIES_FILE)
+
+        # Convert dataframe NaN values to actual Python None values before JSON encoding.
+        # ``where(..., None)`` alone preserves NaN in float-typed pandas columns.
+        clean_df = anomalies_df.astype(object).where(pd.notnull(anomalies_df), None)
+        results = clean_df.sort_values("anomaly_score_raw").to_dict(orient="records")
+        return AnomalyResponse(flagged_assets=results, total_count=len(results))
+    except FileNotFoundError:
+        raise HTTPException(status_code=404, detail="Anomaly data not found. Run Step 2 first.")
 
 
-@app.get("/")
-async def index():
-    return FileResponse("geofence-demo/geofence-demo/static/index.html")
+@app.post("/api/v1/predict-demand", response_model=ForecastResponse)
+def predict_demand(req: ForecastRequest) -> ForecastResponse:
+    if forecast_model is None:
+        raise HTTPException(status_code=500, detail="Forecast model not found. Run Step 3 first.")
+
+    strategies = forecast_model["strategies"]
+    if req.site_id not in strategies:
+        raise HTTPException(status_code=404, detail=f"No forecast configuration for {req.site_id}.")
+
+    features = build_forecast_features(
+        equipment_type=req.equipment_type,
+        active_rentals_yesterday=req.active_rentals_yesterday,
+        active_rentals_last_week=req.active_rentals_last_week,
+        rolling_avg_7_days=req.rolling_avg_7_days,
+        forecast_date=req.forecast_date,
+    )
+    predicted_demand, strategy = forecast_site_type(
+        req.site_id, features, req.active_rentals_yesterday
+    )
+
+    return ForecastResponse(
+        predicted_active_rentals_tomorrow=predicted_demand,
+        selected_strategy=strategy,
+        status="success",
+    )
 
 
-app.mount("/static", StaticFiles(directory="geofence-demo/geofence-demo/static"), name="static")
+@app.get("/api/v1/operations-summary")
+def get_operations_summary() -> dict:
+    """Return a dashboard-ready view of site demand, forecasts, and risk."""
+    if forecast_model is None:
+        raise HTTPException(status_code=500, detail="Forecast model not found. Run Step 3 first.")
+    try:
+        demand = pd.read_csv(DAILY_DEMAND_FILE, parse_dates=["date"])
+    except FileNotFoundError:
+        raise HTTPException(status_code=404, detail="Demand data not found. Run Step 1 first.")
+
+    latest_date = demand["date"].max()
+    forecast_for = (latest_date + pd.Timedelta(days=1)).date()
+    sites = []
+
+    for site_id, site_data in demand.groupby("site_id", sort=True):
+        current_total = 0
+        forecast_total = 0
+        model_backed_types = 0
+        for equipment_type, history in site_data.groupby("equipment_type"):
+            history = history.sort_values("date")
+            current = int(history.iloc[-1]["active_rentals"])
+            last_week = int(history.iloc[-7]["active_rentals"])
+            rolling_average = float(history.iloc[-7:]["active_rentals"].mean())
+            features = build_forecast_features(
+                equipment_type=equipment_type,
+                active_rentals_yesterday=current,
+                active_rentals_last_week=last_week,
+                rolling_avg_7_days=rolling_average,
+                forecast_date=forecast_for,
+            )
+            predicted, strategy = forecast_site_type(site_id, features, current)
+            current_total += current
+            forecast_total += predicted
+            model_backed_types += strategy == "random_forest"
+
+        change = forecast_total - current_total
+        if change >= 2:
+            recommendation = f"Prepare {change} additional asset(s) for expected demand growth."
+        elif change <= -2:
+            recommendation = f"Review {-change} potentially idle asset(s) for redeployment."
+        else:
+            recommendation = "Maintain current allocation; expected demand is stable."
+        sites.append({
+            "site_id": site_id,
+            "active_rentals_today": current_total,
+            "forecast_active_rentals": forecast_total,
+            "change": change,
+            "model_backed_equipment_types": model_backed_types,
+            "recommendation": recommendation,
+        })
+
+    anomalies = pd.read_csv(ANOMALIES_FILE)
+    return {
+        "data_through": latest_date.strftime("%Y-%m-%d"),
+        "forecast_for": forecast_for.isoformat(),
+        "total_flagged_assets": int(len(anomalies)),
+        "sites": sites,
+    }
+
+
+@app.get("/", include_in_schema=False)
+def dashboard() -> FileResponse:
+    """Serve the zero-build Fleet Command Center dashboard."""
+    return FileResponse(DASHBOARD_FILE)
