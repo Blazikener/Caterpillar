@@ -1,5 +1,5 @@
-import React, { useMemo } from "react";
-import { MapContainer, TileLayer, Marker, Popup, useMap } from "react-leaflet";
+import React, { useEffect, useMemo, useState } from "react";
+import { Circle, MapContainer, Marker, Polygon, Popup, TileLayer, useMap } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 
@@ -69,6 +69,29 @@ function ChangeView({ center }) {
   return null;
 }
 
+function FitBoundsToGeofences({ geofences }) {
+  const map = useMap();
+
+  useEffect(() => {
+    if (!geofences?.length) return;
+
+    const bounds = L.latLngBounds([]);
+    geofences.forEach((fence) => {
+      if (fence.type === "polygon") {
+        fence.points.forEach((point) => bounds.extend([point[0], point[1]]));
+      } else if (fence.type === "circle" && Array.isArray(fence.center)) {
+        bounds.extend([fence.center[0], fence.center[1]]);
+      }
+    });
+
+    if (bounds.isValid()) {
+      map.fitBounds(bounds.pad(0.25), { maxZoom: 15 });
+    }
+  }, [geofences, map]);
+
+  return null;
+}
+
 function GeofenceAlertItem({ alert }) {
   const isSuccess =
     alert.message?.toLowerCase().includes("inside") ||
@@ -115,6 +138,47 @@ function GeofenceAlertItem({ alert }) {
 
 export default function MapPage() {
   const { machines, alerts, isConnected, hasEverConnected } = useGeofenceSocket();
+  const [geofences, setGeofences] = useState([]);
+
+  useEffect(() => {
+    let isCancelled = false;
+    const fallbackGeofences = [
+      {
+        id: "site-a",
+        name: "Site A (Main Yard)",
+        type: "polygon",
+        points: [
+          [13.0885, 80.2665],
+          [13.0885, 80.2735],
+          [13.0815, 80.2735],
+          [13.0815, 80.2665],
+        ],
+      },
+      {
+        id: "site-b",
+        name: "Site B (Quarry)",
+        type: "circle",
+        center: [13.07, 80.275],
+        radius_m: 300,
+      },
+    ];
+
+    fetch("http://127.0.0.1:8002/api/geofences")
+      .then((res) => {
+        if (!res.ok) throw new Error("Unable to load geofences");
+        return res.json();
+      })
+      .then((data) => {
+        if (!isCancelled) setGeofences(Array.isArray(data) ? data : fallbackGeofences);
+      })
+      .catch(() => {
+        if (!isCancelled) setGeofences(fallbackGeofences);
+      });
+
+    return () => {
+      isCancelled = true;
+    };
+  }, []);
 
   const machinesList = useMemo(() => {
     return Object.values(machines);
@@ -130,7 +194,7 @@ export default function MapPage() {
         return [avgLat, avgLng];
       }
     }
-    return [12.9716, 77.5946]; // Default fallback center
+    return [13.08, 80.27];
   }, [machinesList]);
 
   const showEmptyState = !isConnected && !hasEverConnected && machinesList.length === 0;
@@ -185,10 +249,48 @@ export default function MapPage() {
                 className="w-full h-[520px] z-10"
               >
                 <ChangeView center={mapCenter} />
+                <FitBoundsToGeofences geofences={geofences} />
                 <TileLayer
                   attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
                   url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
                 />
+
+                {geofences.map((fence) => {
+                  if (fence.type === "polygon") {
+                    return (
+                      <Polygon
+                        key={fence.id}
+                        positions={fence.points.map(([lat, lng]) => [lat, lng])}
+                        pathOptions={{
+                          color: "#f59e0b",
+                          weight: 3,
+                          fillColor: "#fbbf24",
+                          fillOpacity: 0.2,
+                          dashArray: "4 4",
+                        }}
+                      />
+                    );
+                  }
+
+                  if (fence.type === "circle" && Array.isArray(fence.center)) {
+                    return (
+                      <Circle
+                        key={fence.id}
+                        center={[fence.center[0], fence.center[1]]}
+                        radius={fence.radius_m}
+                        pathOptions={{
+                          color: "#f59e0b",
+                          weight: 3,
+                          fillColor: "#fbbf24",
+                          fillOpacity: 0.16,
+                          dashArray: "4 4",
+                        }}
+                      />
+                    );
+                  }
+
+                  return null;
+                })}
 
                 {machinesList.map((m) => {
                   if (typeof m.lat !== "number" || typeof m.lng !== "number") return null;
