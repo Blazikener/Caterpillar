@@ -3,6 +3,7 @@ import Sidebar from "./Sidebar.jsx";
 import OverviewPage from "../overview/OverviewPage.jsx";
 import AssetsPage from "../../pages/AssetsPage.jsx";
 import FleetIntelligencePage from "../../pages/FleetIntelligencePage.jsx";
+import MapPage from "../../pages/MapPage.jsx";
 
 export default function AppShell() {
   const [activeTab, setActiveTab] = useState("Fleet Intelligence");
@@ -65,6 +66,8 @@ export default function AppShell() {
           <OverviewPage />
         ) : activeTab === "Fleet Intelligence" ? (
           <FleetIntelligencePage />
+        ) : activeTab === "Map" ? (
+          <MapPage />
         ) : (
           <AssetsPage />
         )}
